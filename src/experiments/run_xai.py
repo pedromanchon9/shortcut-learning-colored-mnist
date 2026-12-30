@@ -1,23 +1,19 @@
-
-
-"""Compare Grad-CAM, Integrated Gradients and LIME
-for all four mitigation strategies."""
-
 import os
+
 import torch
 
-from src.data_mitigations import get_mitigated_loaders
-from src.models import build_model
-from src.xai import (
+from src.datasets.data_mitigations import get_mitigated_loaders
+from src.training.models import build_model
+from src.xai.lime_xai import (
+    get_explanation,
+    visualize_explanation_lime,
+    visualize_heatmap_lime,
+)
+from src.xai.xai import (
     generate_gradcam,
     integrated_gradients,
     visualize_gradcam,
     visualize_integrated_gradients,
-)
-from src.lime_xai import (
-    get_explanation,
-    visualize_explanation_lime,
-    visualize_heatmap_lime,
 )
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -28,15 +24,13 @@ OUTPUT_DIR = "results/xai"
 
 
 def load_model(checkpoint_path, loaders):
-    """Load a trained model from a saved checkpoint."""
-
+    """Creates a CNN and loads its trained weights from a file."""
     checkpoint = torch.load(
         checkpoint_path,
         map_location=DEVICE,
         weights_only=False,
     )
 
-    # Build the model using the expected input shape.
     images, _, _ = next(iter(loaders["train_biased"]))
     model = build_model("cnn", images).to(DEVICE)
 
@@ -49,6 +43,8 @@ def load_model(checkpoint_path, loaders):
 
 
 def main():
+    """Finds a digit where the colour fools the baseline but not every mitigated model, and saves
+    its Grad-CAM, Integrated Gradients and LIME figures for the four models."""
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     print("Preparing data loaders...")
@@ -82,7 +78,6 @@ def main():
         ),
     }
 
-    # IMPORTANT: The inverted test set is called test_conflicting.
     test_loader = loaders["test_conflicting"]
 
     print("\nSearching for an informative example...")
@@ -91,9 +86,6 @@ def main():
     selected_label = None
     selected_color = None
 
-    # Find an image where:
-    # Baseline follows the wrong colour.
-    # At least one mitigation predicts the correct digit.
     for images, labels, shortcut_labels in test_loader:
 
         images = images.to(DEVICE)
@@ -138,7 +130,6 @@ def main():
 
             break
 
-    # Fallback: use the first image if no ideal example is found.
     if selected_image is None:
         print("No ideal example found. Using the first test image.")
 
@@ -151,12 +142,10 @@ def main():
         print(f"True digit: {selected_label}")
         print(f"Shortcut colour label: {selected_color}")
 
-    # Generate explanations for all models using the SAME image.
     for name, model in models.items():
 
         print(f"\nGenerating XAI for {name}...")
 
-        # Grad-CAM
         heatmap, prediction = generate_gradcam(
             model,
             selected_image,
@@ -169,7 +158,6 @@ def main():
             save_path=f"{OUTPUT_DIR}/{name.lower()}_gradcam.png",
         )
 
-        # Integrated Gradients
         attribution, prediction = integrated_gradients(
             model,
             selected_image,
@@ -183,7 +171,6 @@ def main():
             save_path=f"{OUTPUT_DIR}/{name.lower()}_integrated_gradients.png",
         )
 
-        # LIME
         explanation = get_explanation(
             image=selected_image.squeeze(0),
             model=model,

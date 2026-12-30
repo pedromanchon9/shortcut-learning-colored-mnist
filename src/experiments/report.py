@@ -1,23 +1,3 @@
-"""Turn the experiment CSVs into summary tables and figures for the slides.
-
-Reads (from results/):
-    results.csv                    run_experiments.py: the mitigation grid (CNN)
-    architectures.csv              run_architectures.py: MLP vs CNN, clean vs biased
-    architectures_loss.csv         run_architectures.py: training loss per epoch
-    confusion_<model>_<train>.csv  run_architectures.py: confusion matrices (conflicting)
-
-Writes:
-    results/summary.md             tables: mean ± std over the seeds, in %
-    results/figures/*.png          figures for the slides
-
-Every number is a mean over the seeds; error bars and "±" are the standard deviation.
-Missing input files are skipped with a message, so the script also works halfway.
-
-Usage, from the repository root:
-    python -m src.report            # uses the full results
-    python -m src.report --quick    # uses the *_quick.csv files (to check the code)
-"""
-
 import argparse
 import csv
 import os
@@ -25,7 +5,7 @@ from collections import defaultdict
 
 import matplotlib
 
-matplotlib.use("Agg")                     # write PNG files, no window needed
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -34,16 +14,15 @@ TEST_NAMES = {"acc_correlated": "aligned", "acc_clean": "clean (no colour)",
               "acc_random": "random colour", "acc_inverted": "conflicting"}
 MITIGATION_ORDER = ["none", "augmentation", "rebalancing", "reweighting"]
 
-# Colour-blind-safe categorical palette, one fixed colour per test set (never per rank).
 COLORS = {"acc_correlated": "#2a78d6", "acc_clean": "#eb6834",
           "acc_random": "#1baf7a", "acc_inverted": "#eda100"}
 INK, INK_2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 FIG_DIR = "results/figures"
 
 
-# ---------------------------------------------------------------- reading
 def read_rows(path):
-    """Read a CSV into a list of dicts with numbers converted. None if the file is missing."""
+    """Reads a CSV file as a list of rows with the numbers already converted, or returns None if the
+    file doesn't exist."""
     if not os.path.exists(path):
         print(f"skip: {path} not found")
         return None
@@ -54,12 +33,12 @@ def read_rows(path):
             try:
                 row[key] = float(value)
             except ValueError:
-                pass                       # text column (model, mitigation, ...)
+                pass
     return rows
 
 
 def group(rows, keys):
-    """Group rows by the given columns: {(value, value): [row, row, ...]}."""
+    """Groups the rows that have the same values in the given columns."""
     groups = defaultdict(list)
     for row in rows:
         groups[tuple(row[k] for k in keys)].append(row)
@@ -67,25 +46,28 @@ def group(rows, keys):
 
 
 def mean_std(rows, column):
+    """Returns the average and the standard deviation of a column."""
     values = np.array([row[column] for row in rows])
     return values.mean(), values.std()
 
 
 def cell(rows, column):
-    """'97.2 ± 0.3' in percent; without '±' when there is only one seed."""
+    """Writes the average of a column as a percentage, with its standard deviation if there is more
+    than one seed."""
     m, s = mean_std(rows, column)
     return f"{100 * m:.1f} ± {100 * s:.1f}" if len(rows) > 1 else f"{100 * m:.1f}"
 
 
 def markdown_table(header, body):
+    """Turns a header and its rows into a Markdown table with aligned columns."""
     widths = [max(len(str(r[i])) for r in [header] + body) for i in range(len(header))]
     line = lambda cells: "| " + " | ".join(str(c).ljust(w) for c, w in zip(cells, widths)) + " |"
     return "\n".join([line(header), "|" + "|".join("-" * (w + 2) for w in widths) + "|"]
                      + [line(r) for r in body])
 
 
-# ---------------------------------------------------------------- tables
 def architecture_table(rows):
+    """Builds the table that compares the MLP and the CNN trained on clean and biased data."""
     header = ["model", "trained on", "params"] + [f"acc {TEST_NAMES[t]}" for t in TESTS] \
              + ["shortcut rate", "gap", "seeds"]
     body = []
@@ -98,6 +80,7 @@ def architecture_table(rows):
 
 
 def mitigation_table(rows):
+    """Builds the table that compares the mitigations for each shortcut strength."""
     header = ["p", "mitigation"] + [f"acc {TEST_NAMES[t]}" for t in TESTS] \
              + ["shortcut rate", "gap", "seeds"]
     body = []
@@ -108,8 +91,9 @@ def mitigation_table(rows):
     return markdown_table(header, body)
 
 
-# ---------------------------------------------------------------- figures
 def style(ax, title):
+    """Gives a chart the common look of the project, with its title, percentages and a line at the
+    10 % of random guessing."""
     ax.set_facecolor(SURFACE)
     ax.set_title(title, color=INK, fontsize=11, loc="left")
     ax.set_ylim(0, 1.05)
@@ -121,11 +105,12 @@ def style(ax, title):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(INK_2)
     ax.tick_params(colors=INK_2, length=0)
-    ax.axhline(0.1, color=INK_2, linewidth=1, linestyle=(0, (3, 3)))   # chance level
+    ax.axhline(0.1, color=INK_2, linewidth=1, linestyle=(0, (3, 3)))
 
 
 def grouped_bars(ax, groups, labels):
-    """groups: list of row-lists, one per x position. One bar per test set, mean ± std."""
+    """Draws one group of bars per model, with one bar for each test set and its standard
+    deviation."""
     width = 0.8 / len(TESTS)
     x = np.arange(len(groups))
     for i, test in enumerate(TESTS):
@@ -136,7 +121,7 @@ def grouped_bars(ax, groups, labels):
                label=TEST_NAMES[test], yerr=stds if len(groups[0]) > 1 else None,
                error_kw={"ecolor": INK_2, "elinewidth": 1, "capsize": 2})
         has_bars = len(groups[0]) > 1
-        for xp, m, s in zip(pos, means, stds):   # direct value labels (in ink), above the error bar
+        for xp, m, s in zip(pos, means, stds):
             ax.text(xp, m + (s if has_bars else 0) + 0.015, f"{100 * m:.0f}",
                     ha="center", va="bottom", fontsize=7, color=INK_2)
     ax.set_xticks(x)
@@ -144,6 +129,7 @@ def grouped_bars(ax, groups, labels):
 
 
 def save(fig, name):
+    """Saves a figure in the figures folder and closes it."""
     os.makedirs(FIG_DIR, exist_ok=True)
     path = os.path.join(FIG_DIR, name)
     fig.savefig(path, dpi=200, bbox_inches="tight", facecolor=SURFACE)
@@ -152,6 +138,7 @@ def save(fig, name):
 
 
 def legend(fig, ax):
+    """Adds the legend below the figure, including the random guessing line."""
     handles, labels = ax.get_legend_handles_labels()
     handles.append(plt.Line2D([], [], color=INK_2, linewidth=1, linestyle=(0, (3, 3))))
     labels.append("chance (10%)")
@@ -160,6 +147,7 @@ def legend(fig, ax):
 
 
 def figure_architectures(rows, suffix):
+    """Draws the accuracy of the MLP and the CNN trained on clean and biased data."""
     groups = group(rows, ["model", "train_set"])
     keys = [("mlp", "clean"), ("mlp", "biased"), ("cnn", "clean"), ("cnn", "biased")]
     keys = [k for k in keys if k in groups]
@@ -171,6 +159,7 @@ def figure_architectures(rows, suffix):
 
 
 def figure_mitigations(rows, suffix):
+    """Draws the accuracy of every mitigation, with one chart for each shortcut strength."""
     ps = sorted({row["p"] for row in rows if row["mitigation"] != "none" or row["p"] != 0.5})
     ps = [p for p in ps if any(r["p"] == p and r["mitigation"] != "none" for r in rows)]
     if not ps:
@@ -187,6 +176,7 @@ def figure_mitigations(rows, suffix):
 
 
 def figure_shortcut_strength(rows, suffix):
+    """Draws how the accuracy of the baseline changes as the shortcut gets stronger."""
     groups = group([r for r in rows if r["mitigation"] == "none"], ["p"])
     if len(groups) < 2:
         return
@@ -199,6 +189,7 @@ def figure_shortcut_strength(rows, suffix):
 
 
 def figure_losses(rows, suffix):
+    """Draws the average training error of each model in every epoch."""
     line_styles = {("mlp", "clean"): ("#2a78d6", "-"), ("mlp", "biased"): ("#2a78d6", "--"),
                    ("cnn", "clean"): ("#eb6834", "-"), ("cnn", "biased"): ("#eb6834", "--")}
     fig, ax = plt.subplots(figsize=(6.5, 4), facecolor=SURFACE)
@@ -221,6 +212,7 @@ def figure_losses(rows, suffix):
 
 
 def figure_confusion(suffix):
+    """Draws which digits each model predicts when the colour points to the wrong digit."""
     pairs = [("cnn", "clean"), ("cnn", "biased"), ("mlp", "clean"), ("mlp", "biased")]
     found = [(m, t) for m, t in pairs if os.path.exists(f"results/confusion_{m}_{t}.csv")]
     if not found:
@@ -229,7 +221,7 @@ def figure_confusion(suffix):
     fig, axes = plt.subplots(1, len(found), figsize=(3.6 * len(found), 3.8), facecolor=SURFACE)
     for ax, (m, t) in zip(np.atleast_1d(axes), found):
         cm = np.loadtxt(f"results/confusion_{m}_{t}.csv", delimiter=",")
-        cm = cm / cm.sum(axis=1, keepdims=True)            # each row sums to 1
+        cm = cm / cm.sum(axis=1, keepdims=True)
         ax.imshow(cm, cmap="Blues", vmin=0, vmax=1)
         ax.set_title(f"{m.upper()}, trained on {t}", color=INK, fontsize=10)
         ax.set_xlabel("predicted digit", color=INK_2, fontsize=9)
@@ -242,9 +234,10 @@ def figure_confusion(suffix):
     save(fig, f"confusion_conflicting{suffix}.png")
 
 
-# ---------------------------------------------------------------- main
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    """Reads the result files and creates the summary tables and all the figures."""
+    parser = argparse.ArgumentParser(
+        description="Turn the experiment CSVs into summary tables and figures for the slides.")
     parser.add_argument("--quick", action="store_true", help="use the *_quick.csv files")
     args = parser.parse_args()
     suffix = "_quick" if args.quick else ""

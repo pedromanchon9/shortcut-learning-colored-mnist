@@ -1,6 +1,3 @@
-
-"""LIME explainability functions for the XAI experiments."""
-
 import os
 
 import matplotlib.pyplot as plt
@@ -12,11 +9,12 @@ from skimage.segmentation import mark_boundaries
 
 
 def make_predict_fn(model: torch.nn.Module, device: torch.device):
-    """Create a LIME-compatible prediction function taking NHWC images."""
-
+    """Creates the prediction function that LIME needs to ask the model about many changed versions
+    of an image."""
     model.eval()
 
     def predict_fn(batch: np.ndarray) -> np.ndarray:
+        """Takes a batch of images and returns the probability of each digit for each one."""
         tensor = (
             torch.from_numpy(batch)
             .float()
@@ -40,8 +38,8 @@ def get_explanation(
     hide_color: int = 0,
     num_samples: int = 1000,
 ):
-    """Generate a LIME explanation for a single (3, H, W) image."""
-
+    """Uses LIME to find which regions of an image influence the model's prediction, by hiding
+    regions in num_samples random ways."""
     image_np = (
         image.detach()
         .cpu()
@@ -71,10 +69,10 @@ def visualize_explanation_lime(
     true_label: int,
     save_path: str | None = None,
 ):
-    """Visualize and optionally save the LIME superpixel explanation."""
+    """Draws the borders of the most important regions on the image, and saves the figure or shows
+    it on screen."""
     top_label = explanation.top_labels[0]
 
-    # Only the mask is used; temp (tinted image) is ignored
     _, mask = explanation.get_image_and_mask(
         top_label, positive_only=False, num_features=8, hide_rest=False
     )
@@ -113,10 +111,10 @@ def visualize_heatmap_lime(
     save_path: str | None = None,
     label: int | None = None,
 ):
-    """Signed LIME heat map: red = supports the class, blue = opposes it."""
+    """Draws the regions that support a digit in red and those against it in blue, and saves the
+    figure or shows it on screen."""
     label = explanation.top_labels[0] if label is None else label
 
-    # superpixel id -> weight, then paint it onto the segment map
     weights = dict(explanation.local_exp[label])
     lookup = np.zeros(explanation.segments.max() + 1)
     for seg_id, w in weights.items():

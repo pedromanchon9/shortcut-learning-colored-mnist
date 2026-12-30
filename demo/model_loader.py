@@ -1,17 +1,14 @@
-"""Read-only model and checkpoint loader for the Colored MNIST demo."""
-
 import os
 import sys
 
 import torch
 
-# Add repository root to sys.path so we can reuse src.models without modifying src/
 DEMO_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(DEMO_DIR)
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from src.models import SmallCNN
+from src.training.models import SmallCNN
 
 CHECKPOINT_PATHS = {
     "Baseline": os.path.join(REPO_ROOT, "checkpoints", "none_p099_seed0.pth"),
@@ -21,18 +18,18 @@ CHECKPOINT_PATHS = {
 
 MODEL_DESCRIPTIONS = {
     "Baseline": "Trained on biased Colored MNIST (p = 0.99, no mitigation).",
-    "Data Mitigation": "Trained with dynamic random color augmentation (src/data_mitigations.py).",
-    "Reweighting": "Trained with sample reweighting loss (upweight = 10.0, src/mitigations.py).",
+    "Data Mitigation": "Trained with dynamic random color augmentation (src/datasets/data_mitigations.py).",
+    "Reweighting": "Trained with sample reweighting loss (upweight = 10.0, src/training/mitigations.py).",
 }
 
 
 def get_device() -> torch.device:
-    """Return CUDA device if available, otherwise CPU."""
+    """Returns the GPU if there is one, and the CPU if not."""
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def load_model(model_name: str, device: torch.device | None = None) -> SmallCNN:
-    """Instantiate SmallCNN (3x28x28) and load its read-only checkpoint."""
+    """Creates a CNN and loads the trained weights of the model with the given name."""
     if model_name not in CHECKPOINT_PATHS:
         raise ValueError(f"Unknown model name: {model_name!r}. Expected one of {list(CHECKPOINT_PATHS)}.")
 
@@ -50,6 +47,6 @@ def load_model(model_name: str, device: torch.device | None = None) -> SmallCNN:
 
 
 def load_all_models(device: torch.device | None = None) -> dict[str, SmallCNN]:
-    """Load all three trained checkpoints into evaluation mode."""
+    """Loads the three trained models of the demo."""
     target_device = device or get_device()
     return {name: load_model(name, device=target_device) for name in CHECKPOINT_PATHS}

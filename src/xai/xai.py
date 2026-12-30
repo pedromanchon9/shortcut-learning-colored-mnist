@@ -1,18 +1,16 @@
-
 import os
 
+import matplotlib.pyplot as plt
 import torch
 import torch.nn.functional as F
-import matplotlib.pyplot as plt
-import numpy as np
 
-
-# ==================================================
-# GRAD-CAM
-# ==================================================
 
 class GradCAM:
+    """Calculates Grad-CAM heat maps, which show the areas of an image that a layer of the model
+    uses for its prediction."""
+
     def __init__(self, model, target_layer):
+        """Stores the model and starts listening to the chosen layer."""
         self.model = model
         self.target_layer = target_layer
 
@@ -24,13 +22,18 @@ class GradCAM:
         )
 
     def save_activations(self, module, inputs, output):
+        """Keeps the output of the layer when an image goes through the model, and asks for its
+        gradients too."""
         self.activations = output
         output.register_hook(self.save_gradients)
 
     def save_gradients(self, gradient):
+        """Keeps the gradients that reach the layer when going backwards through the model."""
         self.gradients = gradient
 
     def generate(self, image, target_class=None):
+        """Returns the heat map of one image, with values between 0 and 1, and the digit it
+        explains, which is the predicted one if none is given."""
         device = next(self.model.parameters()).device
 
         image = image.to(device)
@@ -46,23 +49,19 @@ class GradCAM:
         self.model.eval()
         self.model.zero_grad()
 
-        # Forward pass
         logits = self.model(image)
 
         if target_class is None:
             target_class = logits.argmax(dim=1).item()
 
-        # Backward pass
         score = logits[0, target_class]
         score.backward()
 
-        # Global average pooling of gradients
         weights = self.gradients.mean(
             dim=(2, 3),
             keepdim=True
         )
 
-        # Weighted sum of feature maps
         cam = (weights * self.activations).sum(
             dim=1,
             keepdim=True
@@ -70,7 +69,6 @@ class GradCAM:
 
         cam = F.relu(cam)
 
-        # Resize heatmap to original image dimensions
         cam = F.interpolate(
             cam,
             size=image.shape[2:],
@@ -78,7 +76,6 @@ class GradCAM:
             align_corners=False
         )
 
-        # Normalize between 0 and 1
         cam = cam[0, 0]
         cam = cam - cam.min()
         cam = cam / (cam.max() + 1e-8)
@@ -86,11 +83,13 @@ class GradCAM:
         return cam.detach().cpu(), target_class
 
     def remove_hooks(self):
+        """Stops listening to the layer."""
         self.hook.remove()
 
 
 def generate_gradcam(model, image, target_class=None):
-    # SmallCNN's second convolutional layer
+    """Returns the Grad-CAM heat map of an image using the last convolutional layer of SmallCNN, and
+    the digit it explains."""
     target_layer = model.features[3]
 
     gradcam = GradCAM(model, target_layer)
@@ -112,24 +111,22 @@ def visualize_gradcam(
     predicted_class=None,
     save_path=None
 ):
+    """Draws the image next to its Grad-CAM heat map, and saves the figure or shows it on screen."""
     if image.dim() == 4:
         image = image[0]
 
     image = image.detach().cpu()
 
-    # Convert RGB image to HWC format
     original = image.permute(1, 2, 0).numpy()
 
     heatmap = torch.as_tensor(heatmap).detach().cpu()
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
 
-    # Original image
     axes[0].imshow(original)
     axes[0].set_title("Original Image")
     axes[0].axis("off")
 
-    # Grad-CAM overlay
     axes[1].imshow(original)
     axes[1].imshow(
         heatmap.numpy(),
@@ -156,10 +153,6 @@ def visualize_gradcam(
         plt.show()
 
 
-# ==================================================
-# INTEGRATED GRADIENTS
-# ==================================================
-
 def integrated_gradients(
     model,
     image,
@@ -167,21 +160,8 @@ def integrated_gradients(
     baseline=None,
     steps=50
 ):
-    """
-    Compute Integrated Gradients for one image.
-
-    Args:
-        model: Trained PyTorch model.
-        image: Input image with shape (C, H, W).
-        target_class: Class to explain. Uses prediction if None.
-        baseline: Reference image. Defaults to a black image.
-        steps: Number of interpolation steps.
-
-    Returns:
-        attributions: Tensor with shape (C, H, W).
-        target_class: Explained class.
-    """
-
+    """Measures how much each pixel influences the prediction by going in small steps from a
+    baseline image (black by default) to the real one and averaging the gradients."""
     device = next(model.parameters()).device
 
     image = image.detach().to(device)
@@ -209,17 +189,14 @@ def integrated_gradients(
 
     model.eval()
 
-    # Determine target class
     with torch.no_grad():
         logits = model(image)
 
         if target_class is None:
             target_class = logits.argmax(dim=1).item()
 
-    # Difference between input and baseline
     difference = image - baseline
 
-    # Accumulate gradients
     total_gradients = torch.zeros_like(image)
 
     for step in range(steps + 1):
@@ -240,7 +217,6 @@ def integrated_gradients(
             outputs=score,
             inputs=interpolated
         )[0]
-        # Trapezoidal integration
         if step == 0 or step == steps:
             total_gradients += 0.5 * gradients
         else:
@@ -248,15 +224,10 @@ def integrated_gradients(
 
     average_gradients = total_gradients / steps
 
-    # Integrated Gradients attribution
     attributions = difference * average_gradients
 
     return attributions.squeeze(0).detach().cpu(), target_class
 
-
-# ==================================================
-# INTEGRATED GRADIENTS VISUALIZATION
-# ==================================================
 
 def visualize_integrated_gradients(
     image,
@@ -264,6 +235,8 @@ def visualize_integrated_gradients(
     target_class=None,
     save_path=None
 ):
+    """Draws the image, the total influence of each pixel and its influence in each colour channel,
+    and saves the figure or shows it on screen."""
     if image.dim() == 4:
         image = image[0]
 
@@ -285,11 +258,9 @@ def visualize_integrated_gradients(
     for ax in axes.flat:
         ax.axis("off")
 
-    # Original image
     axes[0, 0].imshow(original)
     axes[0, 0].set_title("Original Image")
 
-    # Overall attribution
     axes[0, 1].imshow(
         total_attribution,
         cmap="hot"

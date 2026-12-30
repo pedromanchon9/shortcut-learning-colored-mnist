@@ -3,6 +3,6 @@ torch>=2.0
 torchvision>=0.15
 numpy>=1.24
 matplotlib>=3.7
-# only for the LIME explanations (src/lime_xai.py, src/run_xai.py)
+# only for the LIME explanations (src/xai/lime_xai.py, src/experiments/run_xai.py)
 lime>=0.2.0.1
 scikit-image>=0.21

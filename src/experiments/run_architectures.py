@@ -1,25 +1,3 @@
-"""Architecture experiment (guide, sections 3-6): MLP vs CNN, trained on clean vs biased data.
-
-Research question: does a network learn the colour shortcut when it is available,
-and does the type of network change how much it relies on it?
-
-    2 models (MLP, SmallCNN) x 2 training sets (train_clean, train_biased) x 3 seeds
-    = 12 trainings, each evaluated on the 4 test sets.
-
-Everything except the model and the training set is identical to run_experiments.py
-(epochs, batch size, learning rate and seeds are imported from it), so the two
-experiments can be compared directly.
-
-Outputs (in results/):
-    architectures.csv              one row per training (accuracies, shortcut rate, gap)
-    architectures_loss.csv         average training loss per epoch (for the loss curves)
-    confusion_<model>_<train>.csv  confusion matrix on test_conflicting (seed 0 only)
-
-Usage, from the repository root:
-    python -m src.run_architectures            # full run (60 000 images, 5 epochs, 3 seeds)
-    python -m src.run_architectures --quick    # small check (5 000 images, 1 epoch, 1 seed)
-"""
-
 import argparse
 import csv
 import os
@@ -27,14 +5,14 @@ import time
 
 import numpy as np
 
-from src.data import get_loaders
-from src.evaluate import confusion_matrix, evaluate
-from src.models import MLP, SmallCNN, count_parameters
-from src.run_experiments import BATCH_SIZE, EPOCHS, LR, SEEDS
-from src.train import set_seed, train
+from src.datasets.data import get_loaders
+from src.experiments.run_experiments import BATCH_SIZE, EPOCHS, LR, SEEDS
+from src.training.evaluate import confusion_matrix, evaluate
+from src.training.models import MLP, SmallCNN, count_parameters
+from src.training.train import set_seed, train
 
-P = 0.9                 # shortcut strength of train_biased (the default of data.get_loaders)
-MLP_HIDDEN = 44         # 103 982 parameters, close to the CNN's 106 154
+P = 0.9
+MLP_HIDDEN = 44
 TRAIN_SETS = ("train_clean", "train_biased")
 
 COLUMNS = ["model", "train_set", "p", "seed", "epochs", "n_train", "n_params",
@@ -43,9 +21,8 @@ COLUMNS = ["model", "train_set", "p", "seed", "epochs", "n_train", "n_params",
 
 
 def build(model_name, images):
-    """Build a model that fits the image shape. The MLP is shrunk so both models have
-    about the same number of parameters: then a difference comes from the architecture,
-    not from the size. (With hidden=128 and colour images the MLP would have 302 474.)"""
+    """Creates the MLP or the CNN for the size of the images, with a similar number of parameters so
+    that the comparison is fair."""
     channels, height, width = images.shape[1:]
     if model_name == "mlp":
         return MLP(channels, height, width, hidden=MLP_HIDDEN)
@@ -53,10 +30,11 @@ def build(model_name, images):
 
 
 def run_one(model_name, train_set, seed, epochs, n_train, save_confusion):
-    """Train one model and return (row for the CSV, loss per epoch)."""
+    """Trains one model on the clean or the biased data, tests it, and returns its results and its
+    error in each epoch."""
     loaders = get_loaders(batch_size=BATCH_SIZE, p=P, seed=seed, n_train=n_train)
 
-    set_seed(seed)                                   # same initial weights for both training sets
+    set_seed(seed)
     images, _, _ = next(iter(loaders[train_set]))
     model = build(model_name, images)
     history = train(model, loaders[train_set], epochs=epochs, lr=LR)
@@ -71,7 +49,6 @@ def run_one(model_name, train_set, seed, epochs, n_train, save_confusion):
         "epochs": epochs,
         "n_train": len(loaders[train_set].dataset),
         "n_params": count_parameters(model),
-        # Column names as in run_experiments.py: aligned -> correlated, conflicting -> inverted.
         "acc_correlated": aligned["accuracy"],
         "acc_random": evaluate(model, loaders["test_random"])["accuracy"],
         "acc_inverted": conflicting["accuracy"],
@@ -90,7 +67,10 @@ def run_one(model_name, train_set, seed, epochs, n_train, save_confusion):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    """Trains and tests the MLP and the CNN on clean and biased data with every seed, and saves the
+    results in CSV files."""
+    parser = argparse.ArgumentParser(
+        description="Architecture experiment (guide, sections 3-6): MLP vs CNN, trained on clean vs biased data.")
     parser.add_argument("--quick", action="store_true",
                         help="5000 training images, 1 epoch, 1 seed (only to check the code)")
     args = parser.parse_args()
@@ -119,7 +99,7 @@ def main():
             for epoch, loss in enumerate(history, start=1):
                 loss_writer.writerow([model_name, row["train_set"], seed, epoch, round(loss, 4)])
             f.flush()
-            f_loss.flush()                            # a crash does not lose finished runs
+            f_loss.flush()
             print(f"acc correlated {row['acc_correlated']:.3f} | random {row['acc_random']:.3f} | "
                   f"inverted {row['acc_inverted']:.3f} | clean {row['acc_clean']:.3f} | "
                   f"{row['n_params']} params | {time.time() - start:.0f} s")

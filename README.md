@@ -78,12 +78,12 @@ A **5 painted orange** (the colour of 6). Left: the baseline predicts **6** and 
 
 I was responsible for the **models, training and evaluation**, the code every experiment runs through:
 
-- **`src/models.py`:** the MLP and SmallCNN, matched in size, built from the shape of a real batch so the same code handles grey and colour images.
-- **`src/train.py`:** one shared training loop with a pluggable loss function (`loss_fn`), automatic CPU/GPU handling and seeding, so baseline and mitigation runs differ only in what is compared. The reweighting method plugs into it unchanged.
-- **`src/evaluate.py`:** accuracy, shortcut rate, gap and confusion matrices on all four test sets.
-- **`src/run_architectures.py`:** the MLP-vs-CNN experiment (12 trainings).
-- **`src/report.py`:** turns the result CSVs into the summary tables and all result figures (mean ± std over seeds, colour-blind-safe palette).
-- **`src/fake_loaders.py`:** interface-compatible fake data, so training and evaluation could be built and tested before the real data pipeline existed.
+- **`src/training/models.py`:** the MLP and SmallCNN, matched in size, built from the shape of a real batch so the same code handles grey and colour images.
+- **`src/training/train.py`:** one shared training loop with a pluggable loss function (`loss_fn`), automatic CPU/GPU handling and seeding, so baseline and mitigation runs differ only in what is compared. The reweighting method plugs into it unchanged.
+- **`src/training/evaluate.py`:** accuracy, shortcut rate, gap and confusion matrices on all four test sets.
+- **`src/experiments/run_architectures.py`:** the MLP-vs-CNN experiment (12 trainings).
+- **`src/experiments/report.py`:** turns the result CSVs into the summary tables and all result figures (mean ± std over seeds, colour-blind-safe palette).
+- **`tests/fake_loaders.py`:** interface-compatible fake data, so training and evaluation could be built and tested before the real data pipeline existed.
 - Ran the full experiment grid (39 trainings) and presented the models, training and experiments part.
 
 ## Team
@@ -102,8 +102,8 @@ I was responsible for the **models, training and evaluation**, the code every ex
 
 ```bash
 pip install -r requirements.txt
-python -m src.run_all            # everything: data checks, 39 trainings, tables, figures, XAI
-python -m src.run_all --quick    # 2-minute check that the code runs (small data, 1 epoch)
+python -m src.experiments.run_all            # everything: data checks, 39 trainings, tables, figures, XAI
+python -m src.experiments.run_all --quick    # 2-minute check that the code runs (small data, 1 epoch)
 ```
 
 Run commands from the repository root. MNIST downloads automatically. The full run takes about an hour on a CPU, much less on a GPU.
@@ -111,11 +111,11 @@ Run commands from the repository root. MNIST downloads automatically. The full r
 Step by step:
 
 ```bash
-python -m src.data_checks        # check the data, save example images
-python -m src.run_experiments    # mitigation grid -> results/results.csv
-python -m src.run_architectures  # MLP vs CNN -> results/architectures.csv
-python -m src.report             # tables (results/summary.md) and figures
-python -m src.run_xai            # Grad-CAM, IG, LIME (needs the 4 checkpoints the full run_experiments saves)
+python -m src.datasets.data_checks           # check the data, save example images
+python -m src.experiments.run_experiments    # mitigation grid -> results/results.csv
+python -m src.experiments.run_architectures  # MLP vs CNN -> results/architectures.csv
+python -m src.experiments.report             # tables (results/summary.md) and figures
+python -m src.experiments.run_xai            # Grad-CAM, IG, LIME (needs the 4 checkpoints the full run_experiments saves)
 ```
 
 **Interactive demo:** a small Streamlit app compares the trained models on the same digit in grey, matching and conflicting colours. See [`demo/README.md`](demo/README.md).
@@ -129,23 +129,19 @@ streamlit run demo/app.py
 
 ```
 src/
-  shortcuts.py, data.py         colouring rules, the six datasets and their loaders
-  data_checks.py                sanity checks and example images
-  models.py                     MLP and SmallCNN
-  train.py                      shared training loop with pluggable loss
-  evaluate.py                   accuracy, shortcut rate, gap, confusion matrix
-  mitigations.py                reweighting loss
-  data_mitigations.py           augmentation and rebalancing
-  run_experiments.py            mitigation grid (27 trainings)
-  run_architectures.py          MLP vs CNN (12 trainings)
-  report.py                     summary tables and figures
-  xai.py, lime_xai.py, run_xai.py   Grad-CAM, Integrated Gradients, LIME
-  run_all.py                    the whole pipeline in one command
-  compare_*.py, run_reweighting_mnist.py, LIME.ipynb, fake_loaders.py   earlier prototypes
-results/                        CSVs, summary.md, figures/, xai/
-checkpoints/                    three p = 0.99 models used by the demo (run_experiments saves all four)
-demo/                           Streamlit app
-report/                         written report (Report.pdf, Quarto source)
+  datasets/       colouring rules, datasets and loaders, augmentation and rebalancing, data checks
+    shortcuts.py, data.py, data_mitigations.py, data_checks.py
+  training/       MLP and SmallCNN, shared training loop, metrics, reweighting loss
+    models.py, train.py, evaluate.py, mitigations.py
+  xai/            Grad-CAM, Integrated Gradients and LIME
+    xai.py, lime_xai.py
+  experiments/    the scripts to run: the whole pipeline or one step at a time
+    run_all.py, run_experiments.py, run_architectures.py, report.py, run_xai.py
+tests/            fake data and a quick check of the training loop
+results/          CSVs, summary.md, figures/, xai/
+checkpoints/      three p = 0.99 models used by the demo (run_experiments saves all four)
+demo/             Streamlit app
+report/           written report (Quarto source)
 ```
 
 ## Reproducibility

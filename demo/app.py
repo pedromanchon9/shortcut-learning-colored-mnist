@@ -1,5 +1,3 @@
-"""Interactive Streamlit demonstration for Colored MNIST Shortcut Learning."""
-
 import os
 
 import matplotlib.pyplot as plt
@@ -35,18 +33,19 @@ EXAMPLES = {
 
 @st.cache_resource
 def get_models():
-    """Load all three checkpoints once and cache them across reruns."""
+    """Loads the three trained models only once and keeps them in memory."""
     return load_all_models()
 
 
 @st.cache_data
 def get_example(condition: str):
-    """Load and cache the preprocessed example image and tensor."""
+    """Loads the example image for the chosen colour condition and keeps it in memory."""
     return load_example_image(EXAMPLES[condition]["path"])
 
 
 def plot_probabilities(probs: list[float], pred_label: int, is_correct: bool):
-    """Create a clean 10-class softmax probability bar chart."""
+    """Draws the probability of each digit, with the predicted one in green if it is right and in
+    red if it is wrong."""
     fig, ax = plt.subplots(figsize=(4.4, 2.35))
     fig.patch.set_facecolor("#ffffff")
     ax.set_facecolor("#ffffff")
@@ -73,7 +72,7 @@ def plot_probabilities(probs: list[float], pred_label: int, is_correct: bool):
 
 
 def render_model_card(model_name: str, result: dict):
-    """Render a structured prediction card for one model."""
+    """Shows the prediction of one model, whether it is right, and its probabilities."""
     is_ok = result["is_correct"]
     badge_bg = "#dcfce7" if is_ok else "#fee2e2"
     badge_fg = "#166534" if is_ok else "#991b1b"
@@ -100,6 +99,8 @@ def render_model_card(model_name: str, result: dict):
 
 
 def main():
+    """Builds the demo page, with its controls, the chosen image and the predictions of the
+    models."""
     st.set_page_config(
         page_title="Colored MNIST – Shortcut Learning Demonstration",
         layout="wide",
@@ -113,10 +114,8 @@ def main():
     )
     st.divider()
 
-    # Load cached models (inference only, no training or downloads)
     models = get_models()
 
-    # Sidebar controls
     with st.sidebar:
         st.header("Controls")
         condition = st.radio(
@@ -139,7 +138,6 @@ def main():
             "Overall benchmark conclusions are reported in `results/summary.md`."
         )
 
-    # Top row: selected input image + metadata
     pil_img, img_tensor = get_example(condition)
     meta = EXAMPLES[condition]
 
@@ -155,7 +153,6 @@ def main():
 
     st.divider()
 
-    # Prediction results
     if mode == "Compare All Models":
         cols = st.columns(3)
         for col, model_name in zip(cols, CHECKPOINT_PATHS.keys()):

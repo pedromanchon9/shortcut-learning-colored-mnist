@@ -28,7 +28,7 @@ streamlit run demo/app.py
 
 1. **Ensure the 3 checkpoints are present in your GitHub repository**:
    By default, `.gitignore` ignores `*.pth` files. Before deploying, make sure these three ~429 KB files are committed and pushed to your GitHub repo (e.g., via `git add -f checkpoints/none_p099_seed0.pth checkpoints/augmentation_p099_seed0.pth checkpoints/reweighting_p099_seed0.pth` or `!checkpoints/...` exceptions in `.gitignore`).
-2. **Push `demo/`** (`app.py`, `model_loader.py`, `inference.py`, `requirements.txt`, `README.md`, `examples/*.png`) and `src/models.py` to your main GitHub branch.
+2. **Push `demo/`** (`app.py`, `model_loader.py`, `inference.py`, `requirements.txt`, `README.md`, `examples/*.png`) and `src/` to your main GitHub branch.
    *(Do not commit `demo/.venv/` if you created a local virtual environment.)*
 3. Go to [share.streamlit.io](https://share.streamlit.io), click **Create app**, and select:
    - **Repository**: your GitHub repository

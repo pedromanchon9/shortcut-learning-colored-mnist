@@ -1,5 +1,3 @@
-"""Evaluation: accuracy (follows the digit) and shortcut rate (follows the colour)."""
-
 import json
 import os
 
@@ -7,26 +5,27 @@ import numpy as np
 import torch
 from torch import nn
 
-# aligned: colour = true class | clean: no colour | random: colour carries no info | conflicting: colour = label + 1
 TEST_SETS = ["test_aligned", "test_clean", "test_random", "test_conflicting"]
 
 
-@torch.no_grad()                                      #running the whole function without computing gradients
+@torch.no_grad()
 def evaluate(model: nn.Module, loader) -> dict:
+    """Tests a model and returns how often it predicts the real digit (accuracy) and how often it
+    predicts the digit its colour points to (shortcut rate)."""
     model.eval()
-    device = next(model.parameters()).device          # wherever the model is (CPU or GPU)
+    device = next(model.parameters()).device
     correct = follows = total = 0
     for images, labels, shortcut_labels in loader:
         images, labels, shortcut_labels = images.to(device), labels.to(device), shortcut_labels.to(device)
         preds = model(images).argmax(dim=1)
-        correct += (preds == labels).sum().item()            # follows the digit
-        follows += (preds == shortcut_labels).sum().item()   # follows the colour (-1 never matches)
+        correct += (preds == labels).sum().item()
+        follows += (preds == shortcut_labels).sum().item()
         total += len(labels)
     return {"accuracy": correct / total, "shortcut_rate": follows / total}
 
 
 def evaluate_all(runs: dict, loaders: dict) -> dict:
-    """runs: {(model_name, run_name): model} -> {"model/run/test": {...}}"""
+    """Tests several models on the four test sets and returns all their results together."""
     results = {}
     for (model_name, run_name), model in runs.items():
         for test_name in TEST_SETS:
@@ -35,14 +34,15 @@ def evaluate_all(runs: dict, loaders: dict) -> dict:
 
 
 def save_metrics(results: dict, path: str = "results/metrics.json") -> None:
+    """Saves the results in a JSON file, creating its folder if needed."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w") as f:
         json.dump(results, f, indent=2)
 
 
 def results_table(results: dict) -> str:
-    """One row per (model, run): accuracy on each test set + shortcut rate on conflicting.
-    Columns are padded so the table is readable in the terminal and is still valid markdown."""
+    """Turns the results into a text table with one row per model, showing its accuracy on each test
+    set and its shortcut rate."""
     header = ["model", "run"] + [f"acc {t.replace('test_', '')}" for t in TEST_SETS] + ["shortcut rate (conflicting)"]
     body = []
     for model_name, run_name in sorted({tuple(key.split("/")[:2]) for key in results}):
@@ -57,7 +57,7 @@ def results_table(results: dict) -> str:
 
 @torch.no_grad()
 def confusion_matrix(model: nn.Module, loader) -> np.ndarray:
-    """Rows = true digit, columns = prediction."""
+    """Counts how many times each real digit (row) was predicted as each digit (column)."""
     model.eval()
     device = next(model.parameters()).device
     cm = np.zeros((10, 10), dtype=int)
@@ -69,15 +69,14 @@ def confusion_matrix(model: nn.Module, loader) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    # Quick check on REAL data: baseline vs reweighting, small and fast.
     from functools import partial
 
-    from src.data import get_loaders
-    from src.mitigations import reweighting_loss
-    from src.models import build_model
-    from src.train import set_seed, train
+    from src.datasets.data import get_loaders
+    from src.training.mitigations import reweighting_loss
+    from src.training.models import build_model
+    from src.training.train import set_seed, train
 
-    loaders = get_loaders(n_train=5000)              # 5000 training images: quick on a CPU
+    loaders = get_loaders(n_train=5000)
     images, _, _ = next(iter(loaders["train_biased"]))
 
     runs = {}
